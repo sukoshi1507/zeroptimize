@@ -1,0 +1,136 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Root helper of ZeroOptimize: zeroptimize-apply <gpu|swap|services|usb> <apply|undo>
+#                              zeroptimize-apply all undo      (back to stock: undoes every applied tweak)
+# Run by the app through sudo. Every change is recorded in /var/lib/zeroptimize/<tweak> (world readable) so that `undo`
+# restores exactly what was there; the marker's existence is what the app shows as "applied". Safe to run twice.
+# Written from scratch for the CardputerZero (Debian 13, Raspberry Pi CM0); nothing is copied from other scripts.
+# ZEROPTIMIZE_ROOT (tests only) re-roots the file paths; systemctl is skipped then.
+set -eu
+
+ROOT=${ZEROPTIMIZE_ROOT:-}
+STATE=$ROOT/var/lib/zeroptimize
+TAG=90-zeroptimize
+CFG=$ROOT/boot/firmware/config.txt
+GPU_MEM=64
+SWAPPINESS=100
+# Allow-list: only these are ever stopped. Never add the user's own services (zerotier-one, meshzero, zeroclaw...), bluetooth
+# (audio), lightdm/accounts-daemon (session) or anything the launcher needs.
+SERVICES="avahi-daemon.socket avahi-daemon.service rpcbind.socket rpcbind.service nfs-blkmap.service apt-daily.timer apt-daily-upgrade.timer man-db.timer"
+USB_VENDOR=0fe6
+USB_PRODUCT=9900
+
+[ -n "$ROOT" ] || [ "$(id -u)" = 0 ] || { echo "needs root: sudo $0" >&2; exit 1; }
+[ $# = 2 ] || { echo "usage: $0 <gpu|swap|services|usb> <apply|undo>" >&2; exit 2; }
+TWEAK=$1 ACTION=$2
+case $TWEAK in gpu|swap|services|usb) ;; all) [ "$2" = undo ] || { echo "all only supports undo" >&2; exit 2; } ;; *) echo "unknown tweak: $TWEAK" >&2; exit 2 ;; esac
+case $ACTION in apply|undo) ;; *) echo "unknown action: $ACTION" >&2; exit 2 ;; esac
+
+mkdir -p "$STATE"; chmod 755 "$STATE"
+if [ "$TWEAK" = all ]; then
+    n=0
+    for t in gpu swap services usb; do
+        [ -f "$STATE/$t" ] || continue
+        sh "$0" "$t" undo || echo "could not undo $t" >&2
+        n=$((n + 1))
+    done
+    echo "$n tweaks back to stock"
+    exit 0
+fi
+MARK=$STATE/$TWEAK
+sysctl_cmd() { [ -n "$ROOT" ] || systemctl "$@"; }
+
+applied() { [ -f "$MARK" ]; }
+need_applied() { applied || { echo "$TWEAK is not applied"; exit 0; }; }
+need_free() { ! applied || { echo "$TWEAK is already applied"; exit 0; }; }
+finish() { chmod 644 "$MARK" 2>/dev/null || true; echo "$1"; }
+
+gpu() {
+    [ -f "$CFG" ] || { echo "no $CFG on this system" >&2; exit 1; }
+    if [ "$ACTION" = apply ]; then
+        need_free
+        old=$(sed -n 's/^gpu_mem=\([0-9]*\).*/\1/p' "$CFG" | tail -n 1)
+        cp "$CFG" "$STATE/config.txt.orig"
+        printf 'old=%s\n' "${old:-none}" > "$MARK"
+        if grep -q '^gpu_mem=' "$CFG"; then sed -i "s/^gpu_mem=.*/gpu_mem=$GPU_MEM/" "$CFG"; else printf 'gpu_mem=%s\n' "$GPU_MEM" >> "$CFG"; fi
+        finish "gpu_mem=$GPU_MEM written (was ${old:-unset}); reboot to use the memory"
+    else
+        need_applied
+        old=$(sed -n 's/^old=//p' "$MARK")
+        if [ "$old" = none ]; then sed -i '/^gpu_mem=/d' "$CFG"; else sed -i "s/^gpu_mem=.*/gpu_mem=$old/" "$CFG"; fi
+        rm -f "$MARK" "$STATE/config.txt.orig"
+        echo "gpu_mem restored to $old; reboot to use it"
+    fi
+}
+
+swap() {
+    f=$ROOT/etc/sysctl.d/$TAG.conf
+    if [ "$ACTION" = apply ]; then
+        need_free
+        old=$(cat "$ROOT/proc/sys/vm/swappiness" 2>/dev/null || echo 60)
+        printf 'old=%s\n' "$old" > "$MARK"
+        mkdir -p "$(dirname "$f")"
+        printf '# Written by ZeroOptimize\nvm.swappiness = %s\n' "$SWAPPINESS" > "$f"
+        [ -n "$ROOT" ] || echo "$SWAPPINESS" > /proc/sys/vm/swappiness
+        finish "swappiness $old -> $SWAPPINESS (compressed swap is cheap here)"
+    else
+        need_applied
+        old=$(sed -n 's/^old=//p' "$MARK")
+        rm -f "$f" "$MARK"
+        [ -n "$ROOT" ] || echo "${old:-60}" > /proc/sys/vm/swappiness
+        echo "swappiness back to ${old:-60}"
+    fi
+}
+
+services() {
+    if [ "$ACTION" = apply ]; then
+        need_free
+        : > "$MARK"
+        for u in $SERVICES; do
+            [ -z "$ROOT" ] || continue
+            if [ "$(systemctl is-enabled "$u" 2>/dev/null || true)" = enabled ]; then
+                echo "$u" >> "$MARK"
+                systemctl disable --now "$u" >/dev/null 2>&1 || true
+            fi
+        done
+        finish "$(wc -l < "$MARK") services stopped"
+    else
+        need_applied
+        n=0
+        while read -r u; do
+            [ -n "$u" ] || continue
+            case " $SERVICES " in *" $u "*) ;; *) continue ;; esac
+            sysctl_cmd enable --now "$u" >/dev/null 2>&1 || true
+            n=$((n + 1))
+        done < "$MARK"
+        rm -f "$MARK"
+        echo "$n services enabled again"
+    fi
+}
+
+usb() {
+    rule=$ROOT/etc/udev/rules.d/$TAG-usb.rules
+    if [ "$ACTION" = apply ]; then
+        need_free
+        : > "$MARK"
+        for d in $ROOT/sys/bus/usb/devices/*; do
+            [ -f "$d/idVendor" ] || continue
+            [ "$(cat "$d/idVendor")" = "$USB_VENDOR" ] && [ "$(cat "$d/idProduct")" = "$USB_PRODUCT" ] || continue
+            [ -f "$d/power/control" ] || continue
+            printf '%s %s\n' "$(basename "$d")" "$(cat "$d/power/control")" >> "$MARK"
+            echo auto > "$d/power/control"
+        done
+        mkdir -p "$(dirname "$rule")"
+        printf '# Written by ZeroOptimize\nACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="%s", ATTR{idProduct}=="%s", TEST=="power/control", ATTR{power/control}="auto"\n' "$USB_VENDOR" "$USB_PRODUCT" > "$rule"
+        finish "USB network adapter may sleep when idle"
+    else
+        need_applied
+        while read -r dev ctl; do
+            [ -n "$dev" ] && [ -f "$ROOT/sys/bus/usb/devices/$dev/power/control" ] && echo "$ctl" > "$ROOT/sys/bus/usb/devices/$dev/power/control"
+        done < "$MARK"
+        rm -f "$rule" "$MARK"
+        echo "USB power setting restored"
+    fi
+}
+
+"$TWEAK"

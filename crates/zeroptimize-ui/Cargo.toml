@@ -1,0 +1,11 @@
+[package]
+name = "zeroptimize-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Software renderer of the 320x170 ZeroOptimize screens"
+
+[dependencies]
+zeroptimize-core = { path = "../zeroptimize-core" }
+ab_glyph = "0.2"
+memmap2 = "0.9"
