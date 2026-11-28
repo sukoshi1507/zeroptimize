@@ -16,8 +16,13 @@ use only the ideas and numbers measured here, never paste code from it). Never p
   CPU governor dropped (ondemand, min = max = 1 GHz: nothing to gain). The desktop (lightdm/labwc/wf-panel/pcmanfm, ~100 MB) is a
   possible later tweak: APPLaunch is a plain user service (no dependency on the graphical session) but it must be tested by the user.
 - Helper `packaging/zeroptimize-apply` tested on a fake root (`ZEROPTIMIZE_ROOT`): apply twice, undo, restore-all, bad input.
-- NOT done: cross build + test on the device (needs the user: it applies system changes), the .deb (`packaging/build-deb.sh` like
-  ../zerotier), icon (ZeroStack family, ../zerostack-logos), app-builder.json, README, store text, launcher .desktop.
+- PUBLISHED 2026-11-28: repo https://github.com/sukoshi1507/zeroptimize (public, main = first commit), release v0.1.0 with
+  ZeroOptimize_0.1.0_rev1_arm64.deb (package `zeroptimize`, bin /usr/bin/zeroptimize, helper /usr/lib/zeroptimize/zeroptimize-apply),
+  logo added to ../zerostack-logos (violet gauge, `make_logos.py`). Installed on the device with apt (dpkg -V clean); the helper was tested
+  on the device through sudo (swap, services +21 MB RAM, usb: applied and undone, state identical, state dir removed afterwards).
+- NOT done: the on-screen UI on the real keyboard (the user tests it from APPLaunch), the gpu tweak on hardware (reboot + camera check),
+  the store submission (`czdev publish`, share_code ZOPT unchecked, see ../zerotag/CLAUDE.md for the procedure), the desktop tweak.
+- Build: `mise x rust@stable -- packaging/build-deb.sh`; publish a new version: bump `version` in Cargo.toml AND app-builder.json.
 
 ## Device facts (probed read-only 2026-11-28; ask the user for the address)
 - Raspberry Pi Compute Module 0 Rev 1.0, Debian 13 trixie, kernel 6.18.39+rpt-rpi-v8, 4 cores, 512 MB total / MemTotal 361 MB,
