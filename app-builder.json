@@ -1,7 +1,7 @@
 {
   "app_name": "ZeroOptimize",
   "package_name": "zeroptimize",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Reversible memory and power tweaks for CardputerZero, with live measurements",
   "store": {
     "summary": "Free some RAM and save power, with a way back to stock for every change",

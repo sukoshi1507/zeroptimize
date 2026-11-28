@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT
 # Root helper of ZeroOptimize: zeroptimize-apply <gpu|swap|services|usb> <apply|undo>
 #                              zeroptimize-apply all undo      (back to stock: undoes every applied tweak)
+#                              zeroptimize-apply reboot now    (restarts the device, e.g. after the gpu tweak)
 # Run by the app through sudo. Every change is recorded in /var/lib/zeroptimize/<tweak> (world readable) so that `undo`
 # restores exactly what was there; the marker's existence is what the app shows as "applied". Safe to run twice.
 # Written from scratch for the CardputerZero (Debian 13, Raspberry Pi CM0); nothing is copied from other scripts.
@@ -23,9 +24,14 @@ USB_PRODUCT=9900
 [ -n "$ROOT" ] || [ "$(id -u)" = 0 ] || { echo "needs root: sudo $0" >&2; exit 1; }
 [ $# = 2 ] || { echo "usage: $0 <gpu|swap|services|usb> <apply|undo>" >&2; exit 2; }
 TWEAK=$1 ACTION=$2
-case $TWEAK in gpu|swap|services|usb) ;; all) [ "$2" = undo ] || { echo "all only supports undo" >&2; exit 2; } ;; *) echo "unknown tweak: $TWEAK" >&2; exit 2 ;; esac
-case $ACTION in apply|undo) ;; *) echo "unknown action: $ACTION" >&2; exit 2 ;; esac
+case $TWEAK in gpu|swap|services|usb) ;; reboot) [ "$2" = now ] || { echo "reboot only supports now" >&2; exit 2; } ;; all) [ "$2" = undo ] || { echo "all only supports undo" >&2; exit 2; } ;; *) echo "unknown tweak: $TWEAK" >&2; exit 2 ;; esac
+case $ACTION in apply|undo|now) ;; *) echo "unknown action: $ACTION" >&2; exit 2 ;; esac
 
+if [ "$TWEAK" = reboot ]; then
+    sync
+    if [ -n "$ROOT" ]; then echo "would reboot"; else systemctl reboot; fi
+    exit 0
+fi
 mkdir -p "$STATE"; chmod 755 "$STATE"
 if [ "$TWEAK" = all ]; then
     n=0

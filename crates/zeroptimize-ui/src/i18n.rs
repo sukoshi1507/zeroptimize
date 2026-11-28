@@ -76,6 +76,9 @@ pub enum Str {
     RestoredAll,
     NothingToRestore,
     StockNote,
+    KeyReboot,
+    RebootAsk,
+    Rebooting,
 }
 
 pub fn tr(lang: Lang, s: Str) -> &'static str {
@@ -110,11 +113,14 @@ pub fn tr(lang: Lang, s: Str) -> &'static str {
         Applied => ("Réglage appliqué", "Tweak applied", "適用しました", "已应用"),
         Undone => ("Réglage retiré", "Tweak undone", "解除しました", "已撤销"),
         Gained => ("RAM libre", "free RAM", "空きRAM", "可用内存"),
-        KeyRestoreAll => ("tout restaurer", "restore all", "全て戻す", "全部还原"),
+        KeyRestoreAll => ("restaurer", "restore", "全て戻す", "全部还原"),
         RestoreAllAsk => ("Tout remettre à l'état d'origine (stock) ?", "Put everything back to stock?", "すべて初期状態(ストック)に戻しますか?", "全部恢复为出厂(原始)状态?"),
         RestoredAll => ("Tout est revenu à l'état d'origine", "Everything is back to stock", "すべて初期状態に戻りました", "已全部恢复原始状态"),
         NothingToRestore => ("Rien à restaurer : tout est d'origine", "Nothing to restore: all stock", "戻すものはありません", "没有可恢复的内容"),
         StockNote => ("état d'origine conservé, retour possible à tout moment", "original state kept, you can go back any time", "元の状態を保存済み。いつでも戻せます", "已保存原始状态,随时可还原"),
+        KeyReboot => ("redémarrer", "reboot", "再起動", "重启"),
+        RebootAsk => ("Redémarrer l'appareil maintenant ?", "Restart the device now?", "今すぐ再起動しますか?", "现在重启设备?"),
+        Rebooting => ("Redémarrage en cours…", "Restarting…", "再起動しています…", "正在重启…"),
     };
     match lang {
         Lang::Fr => fr,

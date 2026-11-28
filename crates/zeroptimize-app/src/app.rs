@@ -128,6 +128,11 @@ impl App {
         match result.status {
             Status::Ok => {
                 let (id, action, before) = (a.tweak.clone(), a.action, a.before);
+                if id == "reboot" {
+                    self.close_auth();
+                    self.say(tr(self.lang, Str::Rebooting), false, now);
+                    return;
+                }
                 let gpu_was_applied = self.tweaks.iter().any(|(t, st)| *t == Tweak::Gpu && *st == State::Applied);
                 self.close_auth();
                 self.reload_states();
@@ -208,6 +213,7 @@ impl App {
                         self.modal = Modal::Confirm { tweak: t, apply: st == State::NotApplied };
                     }
                 }
+                Key::Char('b') | Key::Char('B') => self.modal = Modal::ConfirmReboot,
                 Key::Char('r') | Key::Char('R') => {
                     if self.tweaks.iter().any(|(_, s)| *s == State::Applied) {
                         self.modal = Modal::ConfirmRestoreAll;
@@ -222,6 +228,14 @@ impl App {
                 Key::Enter | Key::Char('y') | Key::Char('Y') | Key::Char('o') | Key::Char('O') => {
                     self.modal = Modal::None;
                     self.open_auth(tweak.id(), if apply { "apply" } else { "undo" });
+                }
+                _ => {}
+            },
+            Modal::ConfirmReboot => match key {
+                Key::Esc | Key::Char('n') | Key::Char('N') => self.modal = Modal::None,
+                Key::Enter | Key::Char('y') | Key::Char('Y') | Key::Char('o') | Key::Char('O') => {
+                    self.modal = Modal::None;
+                    self.open_auth("reboot", "now");
                 }
                 _ => {}
             },
@@ -251,7 +265,7 @@ mod tests {
                 r#"read p; [ "$p" = pw ] || {{ echo "Sorry, try again." >&2; exit 1; }}
 mkdir -p {d}; t={t}; a={a}
 if [ "$t" = all ]; then rm -f {d}/*; elif [ "$a" = apply ]; then echo old > {d}/$t; else rm -f {d}/$t; fi
-echo done-$t-$a"#,
+echo "$t $a" > {d}/last; echo done-$t-$a"#,
                 d = dir.display(),
                 t = tweak,
                 a = action
@@ -333,6 +347,26 @@ echo done-$t-$a"#,
         type_pw(&mut a, "pw", now);
         a.on_key(Key::Enter, now);
         wait(&mut a, now);
+        assert!(a.tweaks.iter().all(|(_, s)| *s == State::NotApplied));
+    }
+
+    #[test]
+    fn reboot_asks_twice_then_runs_the_helper() {
+        let d = tempfile::tempdir().unwrap();
+        let mut a = app(d.path());
+        let mut now = Instant::now();
+        a.on_key(Key::Char('b'), now);
+        assert_eq!(a.modal, Modal::ConfirmReboot);
+        a.on_key(Key::Esc, now);
+        assert_eq!(a.modal, Modal::None);
+        assert!(!d.path().join(tweaks::STATE_DIR).join("last").exists(), "cancelling runs nothing");
+        a.on_key(Key::Char('B'), now);
+        a.on_key(Key::Char('y'), now);
+        type_pw(&mut a, "pw", now);
+        a.on_key(Key::Enter, now);
+        now = wait(&mut a, now);
+        assert_eq!(fs::read_to_string(d.path().join(tweaks::STATE_DIR).join("last")).unwrap().trim(), "reboot now");
+        assert!(a.view(now).banner.is_some_and(|b| !b.1));
         assert!(a.tweaks.iter().all(|(_, s)| *s == State::NotApplied));
     }
 

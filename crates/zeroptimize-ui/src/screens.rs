@@ -15,6 +15,8 @@ pub enum Modal {
     Confirm { tweak: Tweak, apply: bool },
     /// Ask before putting every applied tweak back to stock.
     ConfirmRestoreAll,
+    /// Ask before restarting the device.
+    ConfirmReboot,
 }
 
 /// The password prompt. The password itself never reaches the renderer: only its length.
@@ -89,10 +91,15 @@ pub fn render(canvas: &mut Canvas, fonts: &Fonts, v: &View) {
         Modal::None => {
             let applied = v.tweaks.get(v.selected).is_some_and(|(_, s)| *s == State::Applied);
             let enter = tr(l, if applied { Str::KeyUndo } else { Str::KeyApply });
-            p.footer(&[("Ent", enter), ("R", tr(l, Str::KeyRestoreAll)), ("Esc", tr(l, Str::KeyExit))], banner);
+            p.footer(&[("Ent", enter), ("R", tr(l, Str::KeyRestoreAll)), ("B", tr(l, Str::KeyReboot)), ("Esc", tr(l, Str::KeyExit))], banner);
         }
         Modal::Confirm { tweak, apply } => {
             confirm_box(&mut p, l, *tweak, *apply);
+            p.footer(&[("Y", tr(l, Str::KeyConfirm)), ("Esc", tr(l, Str::KeyCancel))], banner);
+        }
+        Modal::ConfirmReboot => {
+            let (x, y) = modal_box(&mut p, 56);
+            p.paragraph(tr(l, Str::RebootAsk), 11, TEXT, x + 10, y + 8, 240);
             p.footer(&[("Y", tr(l, Str::KeyConfirm)), ("Esc", tr(l, Str::KeyCancel))], banner);
         }
         Modal::ConfirmRestoreAll => {
@@ -181,6 +188,7 @@ mod tests {
         let modals = [
             Modal::None,
             Modal::ConfirmRestoreAll,
+            Modal::ConfirmReboot,
             Modal::Confirm { tweak: Tweak::Gpu, apply: true },
             Modal::Confirm { tweak: Tweak::Services, apply: false },
         ];

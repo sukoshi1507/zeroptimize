@@ -21,10 +21,10 @@ After a change the app waits three seconds and shows the gain in available RAM.
 ## Back to stock
 Every tweak records what it changed in `/var/lib/zeroptimize/<tweak>` before touching anything.
 **Enter** on an ON tweak offers to undo it; **R** puts everything back to stock at once. From a terminal:
-`sudo /usr/lib/zeroptimize/zeroptimize-apply <gpu|swap|services|usb> <apply|undo>` and `sudo /usr/lib/zeroptimize/zeroptimize-apply all undo`.
+`sudo /usr/lib/zeroptimize/zeroptimize-apply <gpu|swap|services|usb> <apply|undo>` `sudo /usr/lib/zeroptimize/zeroptimize-apply all undo` and `sudo /usr/lib/zeroptimize/zeroptimize-apply reboot now`.
 
 ## Keys
-Up/Down select, Enter apply or undo, R restore all, F2 language, Esc exit. Applying asks for your sudo password (typed on the device,
+Up/Down select, Enter apply or undo, R restore all, B reboot the device (asks first), F2 language, Esc exit. Applying asks for your sudo password (typed on the device,
 never stored or logged; Enter alone if sudo needs none).
 
 ## Build
