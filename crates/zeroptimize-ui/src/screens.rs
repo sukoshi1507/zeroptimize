@@ -74,6 +74,7 @@ pub fn render(canvas: &mut Canvas, fonts: &Fonts, v: &View) {
     let m = &v.metrics;
     let temp = m.temp_c.map(|t| format!("{t:.0}°C")).unwrap_or_default();
     p.bar(tr(l, Str::Title), &format!("{} {} MB", tr(l, Str::Free), m.mem_available_mb), &temp, !v.reboot_pending);
+    p.lang_key(&temp, l.code());
     metrics(&mut p, l, v);
 
     for (i, (t, st)) in v.tweaks.iter().enumerate() {

@@ -2,7 +2,7 @@
 
 Reversible memory and power tweaks for the [M5Stack CardputerZero](https://docs.m5stack.com/), in Rust. Same family and look as
 [ZeroTag](../zerotag), [ZeroCart](../zerocart) and [ZeroTier](../zerotier) (Famicom frame, Noto fonts, 320x170 software renderer).
-French, English, Japanese and Simplified Chinese (F2).
+French, English, Japanese and Simplified Chinese (F2, shown in the top bar; the choice is kept).
 
 ![ZeroOptimize](screenshot/list-en.png)
 

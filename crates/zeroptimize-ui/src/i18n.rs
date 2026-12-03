@@ -25,6 +25,15 @@ impl Lang {
         }
     }
 
+    pub fn code(self) -> &'static str {
+        match self {
+            Lang::Fr => "fr",
+            Lang::En => "en",
+            Lang::Ja => "ja",
+            Lang::Zh => "zh",
+        }
+    }
+
     pub fn next(self) -> Lang {
         match self {
             Lang::Fr => Lang::En,

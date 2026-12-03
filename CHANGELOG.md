@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.4
+
+- The top bar shows the language key (`F2`) and the current language.
+- The language chosen with `F2` is kept for the next launch (`~/.config/zeroptimize/lang`).
+
 ## 0.1.3
 
 - In the Gh0st OS sandbox, where `sudo` cannot give root, no password is asked: the screen shows the command to type

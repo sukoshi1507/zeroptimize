@@ -9,6 +9,7 @@
 mod app;
 mod fb;
 mod gh0st;
+mod settings;
 
 use app::App;
 use std::path::{Path, PathBuf};
@@ -27,13 +28,16 @@ fn fail(msg: &str) -> ! {
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    let lang = Lang::from_code(&std::env::var("LANG").unwrap_or_default());
+    let lang = settings::lang_file()
+        .and_then(|p| settings::load_lang(&p))
+        .unwrap_or_else(|| Lang::from_code(&std::env::var("LANG").unwrap_or_default()));
     let root = arg_value(&args, "--root").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/"));
     let mut fonts = Fonts::load(lang).unwrap_or_else(|e| fail(&e));
     let mut app = App::new(root, App::real_helper(), lang);
     // `--sandbox`: shows the sandbox screens on a PC.
     app.sandboxed = args.iter().any(|a| a == "--sandbox") || zeroptimize_core::setup::no_new_privs();
     let mut canvas = Canvas::new(SCREEN_W, SCREEN_H, 0);
+    let mut saved_lang = app.lang;
     let now = Instant::now();
     app.tick(now);
 
@@ -71,6 +75,12 @@ fn main() {
         }
         app.tick(now);
         shell.link.awake(app.working());
+        if app.lang != saved_lang {
+            saved_lang = app.lang;
+            if let Some(Err(e)) = settings::lang_file().map(|p| settings::save_lang(&p, saved_lang)) {
+                eprintln!("zeroptimize: the language could not be saved: {e}");
+            }
+        }
         if !fonts.serves(app.lang) {
             if let Ok(f) = Fonts::load(app.lang) {
                 fonts = f;

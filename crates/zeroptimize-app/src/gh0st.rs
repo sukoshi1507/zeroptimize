@@ -274,8 +274,12 @@ mod tests {
         link.awake(true);
         assert_eq!(read(sh), "awake\t1");
         assert_eq!(read(sh), "", "said once");
-        // SAFETY: closing our own descriptors.
-        unsafe { libc::close(sh) };
+        // The shell goes away. `shutdown` first: a child of a test running beside this one may still hold the descriptor.
+        // SAFETY: shutting down and closing our own descriptors.
+        unsafe {
+            libc::shutdown(sh, libc::SHUT_RDWR);
+            libc::close(sh);
+        }
         assert_eq!(link.poll(), None);
         assert_eq!(link.fd(), None);
         // SAFETY: as above.

@@ -93,6 +93,17 @@ impl Painter<'_> {
         self.text_right(state, 10, true, color, INSET + 6, INSET + 3);
     }
 
+    /// In the top bar, left of the state on its right: the key that changes the language, and the current one.
+    pub fn lang_key(&mut self, state: &str, code: &str) {
+        let code = code.to_uppercase();
+        let kw = self.fonts.width("F2", 9, false) + 8;
+        let w = kw + 3 + self.fonts.width(&code, 9, false);
+        let x = SCREEN_W - INSET - 6 - self.fonts.width(state, 10, true) - 10 - w;
+        self.canvas.bordered(x, INSET + 2, kw, 13, SURFACE, 2, CREAM);
+        self.text_centered("F2", 9, false, TEXT, x + 2, INSET + 4, kw - 4, 9);
+        self.text(&code, 9, false, DIM, x + kw + 3, INSET + 2, None);
+    }
+
     /// Footer: a banner message, or key caps with their labels.
     pub fn footer(&mut self, hints: &[(&str, &str)], banner: Option<(&str, bool)>) {
         self.rect(INSET, FOOT_TOP, INNER_W, FOOT_H, BAR);
