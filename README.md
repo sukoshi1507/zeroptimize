@@ -18,6 +18,9 @@ The screen shows the available RAM, swap used, load, CPU clock and temperature, 
 
 After a change the app waits three seconds and shows the gain in available RAM.
 
+On Gh0st OS 0.6.0 `sudo` cannot give root inside the app sandbox: the app then shows the command to type in the
+Terminal for the tweak you chose, and `Enter` checks that it was done. Or turn Isolation off in Settings > Apps.
+
 ## Back to stock
 Every tweak records what it changed in `/var/lib/zeroptimize/<tweak>` before touching anything.
 **Enter** on an ON tweak offers to undo it; **R** puts everything back to stock at once. From a terminal:

@@ -13,6 +13,15 @@ use zeroize::Zeroize;
 pub const HELPER: &str = "/usr/lib/zeroptimize/zeroptimize-apply";
 const TIMEOUT: Duration = Duration::from_secs(600);
 
+/// True when this process can never gain privileges (`NoNewPrivs`), as in the Gh0st OS app sandbox: sudo then fails.
+pub fn no_new_privs() -> bool {
+    std::fs::read_to_string("/proc/self/status").is_ok_and(|s| parse_no_new_privs(&s))
+}
+
+fn parse_no_new_privs(status: &str) -> bool {
+    status.lines().any(|l| l.strip_prefix("NoNewPrivs:").is_some_and(|v| v.trim() == "1"))
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Status {
     Ok,
@@ -211,5 +220,15 @@ mod tests {
         assert!(pw.is_empty());
         let mut pw = String::new();
         assert_eq!(wait(start_command(fake("exit 0"), &mut pw)).result.unwrap().status, Status::Ok);
+    }
+}
+
+#[cfg(test)]
+mod sandbox_tests {
+    #[test]
+    fn the_flag_is_read_from_the_process_status() {
+        assert!(super::parse_no_new_privs("Name:\tx\nNoNewPrivs:\t1\n"));
+        assert!(!super::parse_no_new_privs("NoNewPrivs:\t0\n"));
+        assert!(!super::parse_no_new_privs(""));
     }
 }

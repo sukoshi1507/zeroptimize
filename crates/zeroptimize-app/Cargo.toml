@@ -10,6 +10,7 @@ name = "zeroptimize"
 path = "src/main.rs"
 
 [dependencies]
+libc = "0.2"
 zeroptimize-core = { path = "../zeroptimize-core" }
 zeroptimize-ui = { path = "../zeroptimize-ui" }
 zeroize = "1"

@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/zeroptimize-core", "crates/zeroptimize-ui", "crates/zeroptimize-app"]
 
 [workspace.package]
-version = "0.1.2"
+version = "0.1.3"
 edition = "2021"
 license = "MIT"
 

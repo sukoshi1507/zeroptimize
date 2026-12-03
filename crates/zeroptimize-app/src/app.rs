@@ -32,6 +32,8 @@ pub struct App {
     root: PathBuf,
     helper: Helper,
     pub lang: Lang,
+    /// Gh0st OS sandbox: sudo is blocked, the commands are to be typed in a terminal.
+    pub sandboxed: bool,
     pub metrics: Metrics,
     pub tweaks: Vec<(Tweak, State)>,
     pub selected: usize,
@@ -55,6 +57,7 @@ impl App {
             root,
             helper,
             lang,
+            sandboxed: false,
             selected: 0,
             modal: Modal::None,
             auth: None,
@@ -93,6 +96,7 @@ impl App {
             auth: self.auth.as_ref().map(|a| AuthView {
                 password_len: a.password.chars().count(),
                 busy: a.job.is_some(),
+                command: self.sandboxed.then(|| (a.tweak.as_str(), a.action)),
                 message: a.job.as_ref().map(|j| j.last_line.as_str()).filter(|l| !l.is_empty()).or(a.message.as_deref()),
             }),
             banner: self.banner.as_ref().filter(|b| now.duration_since(b.2) < BANNER).map(|b| (b.0.clone(), b.1)),
@@ -117,6 +121,44 @@ impl App {
         self.dirty = true;
     }
 
+    /// A change is being made.
+    pub fn working(&self) -> bool {
+        self.auth.as_ref().is_some_and(|a| a.job.is_some())
+    }
+
+    /// The change asked for has been made.
+    fn applied(&mut self, id: &str, action: &str, before: Metrics, gpu_was_applied: bool, now: Instant) {
+        self.close_auth();
+        self.reload_states();
+        if id == "gpu" || (id == "all" && gpu_was_applied) {
+            self.reboot_pending = true;
+        }
+        let msg = match (id, action) {
+            ("all", _) => tr(self.lang, Str::RestoredAll),
+            (_, "apply") => tr(self.lang, Str::Applied),
+            _ => tr(self.lang, Str::Undone),
+        };
+        self.say(msg, false, now);
+        self.measuring = Some((before, now));
+    }
+
+    /// In the sandbox, once the command has been typed in the terminal: looks whether it did its work.
+    fn check_terminal_change(&mut self, now: Instant) {
+        let Some(a) = self.auth.as_ref() else { return };
+        let (id, action, before) = (a.tweak.clone(), a.action, a.before);
+        if id == "reboot" {
+            return self.close_auth();
+        }
+        let gpu_was_applied = self.tweaks.iter().any(|(t, st)| *t == Tweak::Gpu && *st == State::Applied);
+        let want = if action == "apply" { State::Applied } else { State::NotApplied };
+        let done = tweaks::ALL.iter().filter(|t| id == "all" || t.id() == id).all(|t| tweaks::state(&self.root, *t) == want);
+        if done {
+            self.applied(&id, action, before, gpu_was_applied, now);
+        } else if let Some(a) = self.auth.as_mut() {
+            a.message = Some(tr(self.lang, Str::NotYet).to_owned());
+        }
+    }
+
     fn poll_job(&mut self, now: Instant) {
         let Some(a) = self.auth.as_mut() else { return };
         let Some(job) = a.job.as_mut() else { return };
@@ -134,18 +176,7 @@ impl App {
                     return;
                 }
                 let gpu_was_applied = self.tweaks.iter().any(|(t, st)| *t == Tweak::Gpu && *st == State::Applied);
-                self.close_auth();
-                self.reload_states();
-                if id == "gpu" || (id == "all" && gpu_was_applied) {
-                    self.reboot_pending = true;
-                }
-                let msg = match (id.as_str(), action) {
-                    ("all", _) => tr(self.lang, Str::RestoredAll),
-                    (_, "apply") => tr(self.lang, Str::Applied),
-                    _ => tr(self.lang, Str::Undone),
-                };
-                self.say(msg, false, now);
-                self.measuring = Some((before, now));
+                self.applied(&id, action, before, gpu_was_applied, now);
             }
             Status::PasswordRefused => a.message = Some(tr(self.lang, Str::BadPassword).to_owned()),
             Status::Failed => a.message = Some(result.message),
@@ -153,7 +184,15 @@ impl App {
         self.dirty = true;
     }
 
-    fn on_auth_key(&mut self, key: Key) {
+    fn on_auth_key(&mut self, key: Key, now: Instant) {
+        if self.sandboxed {
+            match key {
+                Key::Esc => self.close_auth(),
+                Key::Enter => self.check_terminal_change(now),
+                _ => {}
+            }
+            return;
+        }
         let Some(a) = self.auth.as_mut() else { return };
         if a.job.is_some() {
             return; // running: cancelling would leave a half-applied change
@@ -200,7 +239,7 @@ impl App {
     pub fn on_key(&mut self, key: Key, now: Instant) {
         self.dirty = true;
         if self.auth.is_some() {
-            return self.on_auth_key(key);
+            return self.on_auth_key(key, now);
         }
         match self.modal.clone() {
             Modal::None => match key {
@@ -425,5 +464,24 @@ echo "$t $a" > {d}/last; echo done-$t-$a"#,
         assert!(!a.want_quit);
         a.on_key(Key::Esc, now);
         assert!(a.want_quit);
+    }
+
+    #[test]
+    fn in_the_sandbox_the_command_is_shown_and_enter_checks_that_it_was_run() {
+        let d = tempfile::tempdir().unwrap();
+        let mut a = app(d.path());
+        a.sandboxed = true;
+        let now = Instant::now();
+        a.on_key(Key::Enter, now);
+        a.on_key(Key::Char('y'), now);
+        assert_eq!(a.view(now).auth.and_then(|v| v.command), Some(("gpu", "apply")));
+        type_pw(&mut a, "pw", now);
+        a.on_key(Key::Enter, now); // nothing has been run yet
+        assert!(a.view(now).auth.is_some_and(|v| v.password_len == 0 && v.message.is_some()));
+        fs::create_dir_all(d.path().join(tweaks::STATE_DIR)).unwrap();
+        fs::write(d.path().join(tweaks::STATE_DIR).join("gpu"), "old").unwrap();
+        a.on_key(Key::Enter, now);
+        assert!(a.view(now).auth.is_none() && a.reboot_pending);
+        assert_eq!(a.tweaks[0].1, State::Applied);
     }
 }

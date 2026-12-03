@@ -8,10 +8,11 @@
 
 mod app;
 mod fb;
+mod gh0st;
 
 use app::App;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 use zeroptimize_core::input::{KeyRouter, Keypad, Routed};
 use zeroptimize_ui::{screens, Canvas, Fonts, Lang, SCREEN_H, SCREEN_W};
 
@@ -30,6 +31,8 @@ fn main() {
     let root = arg_value(&args, "--root").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/"));
     let mut fonts = Fonts::load(lang).unwrap_or_else(|e| fail(&e));
     let mut app = App::new(root, App::real_helper(), lang);
+    // `--sandbox`: shows the sandbox screens on a PC.
+    app.sandboxed = args.iter().any(|a| a == "--sandbox") || zeroptimize_core::setup::no_new_privs();
     let mut canvas = Canvas::new(SCREEN_W, SCREEN_H, 0);
     let now = Instant::now();
     app.tick(now);
@@ -49,10 +52,16 @@ fn main() {
         eprintln!("zeroptimize: no keyboard found in /dev/input (the screen still works)");
     }
     let mut router = KeyRouter::default();
-    while !app.want_quit {
+    gh0st::catch_signals();
+    let mut shell = gh0st::Shell::new(Instant::now());
+    while !app.want_quit && !gh0st::quit_requested() {
         let now = Instant::now();
+        if shell.follow(now, &mut keypads, &mut router, Keypad::discover) == Some(gh0st::Change::Resume) {
+            framebuffer.invalidate();
+        }
         for kp in &mut keypads {
             for ev in kp.poll() {
+                shell.touch(now);
                 for r in router.on_event(ev, now) {
                     if let Routed::Down(key) = r {
                         app.on_key(key, now);
@@ -61,17 +70,18 @@ fn main() {
             }
         }
         app.tick(now);
+        shell.link.awake(app.working());
         if !fonts.serves(app.lang) {
             if let Ok(f) = Fonts::load(app.lang) {
                 fonts = f;
             }
         }
-        if app.take_dirty() {
+        if shell.frame(app.take_dirty(), now) {
             screens::render(&mut canvas, &fonts, &app.view(now));
             if let Err(e) = framebuffer.present(&canvas) {
                 eprintln!("zeroptimize: framebuffer: {e}");
             }
         }
-        std::thread::sleep(Duration::from_millis(20));
+        shell.sleep(keypads.iter().map(Keypad::fd), now);
     }
 }

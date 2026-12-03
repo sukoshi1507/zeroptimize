@@ -23,6 +23,8 @@ pub enum Modal {
 pub struct AuthView<'a> {
     pub password_len: usize,
     pub busy: bool,
+    /// In the sandbox, where sudo is blocked: the tweak and action to run from a terminal. No password is asked.
+    pub command: Option<(&'a str, &'a str)>,
     /// Progress while busy, the error otherwise.
     pub message: Option<&'a str>,
 }
@@ -155,6 +157,22 @@ fn confirm_box(p: &mut Painter, l: Lang, t: Tweak, apply: bool) {
 fn auth(p: &mut Painter, l: Lang, v: &AuthView) {
     let t = |s: Str| tr(l, s);
     p.bar(t(Str::Title), t(Str::AuthTitle), "", false);
+    if let Some((tweak, action)) = v.command {
+        p.paragraph(t(Str::SandboxTerminal), 10, TEXT, 14, CONTENT_TOP + 6, SCREEN_W - 28);
+        p.canvas.bordered(14, 62, SCREEN_W - 28, 38, BAR, 2, ACCENT);
+        p.text("sudo /usr/lib/zeroptimize/", 11, true, PRIMARY, 20, 66, Some(SCREEN_W - 44));
+        p.text(&format!("zeroptimize-apply {tweak} {action}"), 11, true, PRIMARY, 20, 82, Some(SCREEN_W - 44));
+        match v.message {
+            Some(m) => {
+                p.text(m, 10, false, ERROR, 14, 106, Some(SCREEN_W - 28));
+            }
+            None => {
+                p.paragraph(t(Str::SandboxIsolation), 9, DIM, 14, 106, SCREEN_W - 28);
+            }
+        }
+        p.footer(&[("Ent", t(Str::KeyCheck)), ("Esc", t(Str::KeyCancel))], None);
+        return;
+    }
     p.paragraph(t(Str::AuthText), 10, TEXT, 14, CONTENT_TOP + 6, SCREEN_W - 28);
     p.text(t(Str::Password), 9, false, DIM, 14, 86, Some(SCREEN_W - 28));
     p.canvas.bordered(14, 98, SCREEN_W - 28, 18, BAR, 2, if v.busy { BORDER } else { ACCENT });
@@ -200,8 +218,10 @@ mod tests {
                     let v = View { lang, metrics, gained_mb: gained, tweaks: &tweaks, selected: 1, reboot_pending: true, auth: None, banner: None, modal };
                     render(&mut c, f, &v);
                     for (busy, message) in [(false, None), (true, Some("gpu_mem=64 written")), (false, Some("Password refused"))] {
-                        let v2 = View { auth: Some(AuthView { password_len: 4, busy, message }), lang, metrics, gained_mb: gained, tweaks: &tweaks, selected: 1, reboot_pending: true, banner: None, modal };
+                        let v2 = View { auth: Some(AuthView { password_len: 4, busy, command: None, message }), lang, metrics, gained_mb: gained, tweaks: &tweaks, selected: 1, reboot_pending: true, banner: None, modal };
                         render(&mut c, f, &v2);
+                        let v3 = View { auth: Some(AuthView { password_len: 0, busy: false, command: Some(("services", "apply")), message }), ..v2 };
+                        render(&mut c, f, &v3);
                     }
                 }
             }
